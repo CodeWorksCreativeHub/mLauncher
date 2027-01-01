@@ -203,11 +203,24 @@ fun getNextAlarm(context: Context, prefs: Prefs, showDate: Boolean = true): Char
     return formatAlarmDisplay(
         context,
         prefs,
-        nextAlarmClock.triggerTime,
+        if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) {
+            roundUpToMinute(nextAlarmClock.triggerTime)
+        } else {
+            nextAlarmClock.triggerTime
+        },
         is24HourFormat,
         timezone,
         showDate
     )
+}
+
+/**
+ * Samsung's clock can report its alarm some seconds before the minute it is set for,
+ * which would show an 8:00 alarm as 7:59. Times on a whole minute stay as they are.
+ */
+internal fun roundUpToMinute(time: Long): Long {
+    val minute = 60_000L
+    return (time + minute - 1) / minute * minute
 }
 
 /**
