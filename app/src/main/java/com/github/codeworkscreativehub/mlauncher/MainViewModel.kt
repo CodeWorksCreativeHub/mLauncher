@@ -362,7 +362,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val activityInfo = launcher.getActivityList(packageName, userHandle)
 
         if (activityInfo.isNotEmpty()) {
-            val component = ComponentName(packageName, activityInfo.first().name)
+            // An app can have several entries. The saved one may be gone after the app was updated.
+            val activity = activityInfo.find { it.name == appListItem.activityClass } ?: activityInfo.first()
+            val component = ComponentName(packageName, activity.name)
             launchAppWithPermissionCheck(component, packageName, userHandle, launcher)
         } else {
             appContext.showShortToast("App not found")

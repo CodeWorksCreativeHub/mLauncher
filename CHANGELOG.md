@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file. See [conven
 
 ### :bug: Bug Fixes:
 
+* Open the app list entry that was tapped ([#1134](https://github.com/CodeWorksCreativeHub/mLauncher/pull/1134)) ([af00fcd4](https://github.com/CodeWorksCreativeHub/mLauncher/commit/af00fcd4))
 * Restore the window's original soft-input mode after renaming ([258bbc7f](https://github.com/CodeWorksCreativeHub/mLauncher/commit/258bbc7f))
 
 ## [1120300 (1.12.3.0) - Multi Launcher ‧ Home Screen](https://github.com/CodeWorksCreativeHub/mLauncher/tree/1.12.3.0) - (13, November 2026)
