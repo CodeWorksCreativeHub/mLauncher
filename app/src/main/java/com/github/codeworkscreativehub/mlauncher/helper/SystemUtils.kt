@@ -147,6 +147,14 @@ fun getUserHandleFromString(context: Context, userHandleString: String): UserHan
     return Process.myUserHandle()
 }
 
+/**
+ * Apps that register background work as an alarm the user never set. The system only reports the earliest
+ * alarm, so a later real alarm can't be seen until theirs has passed.
+ */
+private val NOT_ALARM_APPS = setOf(
+    "com.samsung.android.fmm" // Samsung Find My Mobile
+)
+
 fun getNextAlarm(context: Context, prefs: Prefs, showDate: Boolean = true): CharSequence {
     val is24HourFormat = DateFormat.is24HourFormat(context)
     val timezone = prefs.appLanguage.locale()
@@ -195,7 +203,9 @@ fun getNextAlarm(context: Context, prefs: Prefs, showDate: Boolean = true): Char
         "Content provider failed or returned no alarms, using AlarmManager fallback"
     )
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val nextAlarmClock = alarmManager.nextAlarmClock ?: return "No alarm is set."
+    val nextAlarmClock = alarmManager.nextAlarmClock
+        ?.takeUnless { it.showIntent?.creatorPackage in NOT_ALARM_APPS }
+        ?: return "No alarm is set."
 
     // On devices without content provider access, we can only see the next alarm
     // We cannot distinguish sleep mode from regular alarms or access other alarms
