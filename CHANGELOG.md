@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## [1.12.3.0 → Unreleased](https://github.com/CodeWorksCreativeHub/mLauncher/tree/main) - In Development
 
+### :sparkles: Enhancements:
+
+* Inflate an app row's menu, rename and tag panels only when opened ([#1136](https://github.com/CodeWorksCreativeHub/mLauncher/pull/1136)) ([94ad0b2c](https://github.com/CodeWorksCreativeHub/mLauncher/commit/94ad0b2c))
+
 ### :bug: Bug Fixes:
 
 * Show the right next alarm on Samsung phones ([#1135](https://github.com/CodeWorksCreativeHub/mLauncher/pull/1135)) ([16f3c119](https://github.com/CodeWorksCreativeHub/mLauncher/commit/16f3c119))
