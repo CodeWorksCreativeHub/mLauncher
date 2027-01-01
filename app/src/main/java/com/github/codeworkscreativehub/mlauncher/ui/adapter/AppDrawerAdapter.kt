@@ -19,8 +19,6 @@ import android.widget.EditText
 import android.widget.Filter
 import android.widget.Filterable
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.biometric.BiometricPrompt
@@ -40,6 +38,7 @@ import com.github.codeworkscreativehub.mlauncher.data.Constants
 import com.github.codeworkscreativehub.mlauncher.data.Constants.AppDrawerFlag
 import com.github.codeworkscreativehub.mlauncher.data.Prefs
 import com.github.codeworkscreativehub.mlauncher.databinding.AdapterAppDrawerBinding
+import com.github.codeworkscreativehub.mlauncher.databinding.AdapterAppDrawerPanelsBinding
 import com.github.codeworkscreativehub.mlauncher.helper.IconCacheTarget
 import com.github.codeworkscreativehub.mlauncher.helper.IconPackHelper.getSafeAppIcon
 import com.github.codeworkscreativehub.mlauncher.helper.ShortcutHelper
@@ -99,7 +98,7 @@ class AppDrawerAdapter(
     var appsList: MutableList<AppListItem> = mutableListOf()
     var appFilteredList: MutableList<AppListItem> = mutableListOf()
     private lateinit var binding: AdapterAppDrawerBinding
-    private lateinit var biometricHelper: BiometricHelper
+    private val biometricHelper by lazy { BiometricHelper(fragment.requireActivity()) }
 
     // Add icon cache
     private val iconCache = ConcurrentHashMap<String, Drawable>()
@@ -109,8 +108,7 @@ class AppDrawerAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         binding = AdapterAppDrawerBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        prefs = Prefs(parent.context)
-        biometricHelper = BiometricHelper(fragment.requireActivity())
+        if (!::prefs.isInitialized) prefs = Prefs(parent.context)
         val fontColor = prefs.appColor
         binding.appTitle.setTextColor(fontColor)
 
@@ -137,7 +135,11 @@ class AppDrawerAdapter(
         // Pass icon cache and loading scope to bind
         holder.bind(flag, gravity, appModel, appClickListener, appInfoListener, appDeleteListener, iconCache, iconLoadingScope, prefs)
 
-        holder.appHide.setOnClickListener {
+        autoLaunch(position)
+    }
+
+    private fun setPanelActions(holder: ViewHolder, panels: AdapterAppDrawerPanelsBinding, appModel: AppListItem) {
+        panels.appHide.setOnClickListener {
             AppLogger.d("AppListDebug", "❌ Hide clicked for ${appModel.activityLabel} (${appModel.activityPackage})")
 
             appFilteredList.removeAt(holder.absoluteAdapterPosition)
@@ -148,7 +150,7 @@ class AppDrawerAdapter(
             appHideListener(flag, appModel)
         }
 
-        holder.appLock.setOnClickListener {
+        panels.appLock.setOnClickListener {
             val appName = appModel.settingsKey
             val currentLockedApps = prefs.lockedApps
 
@@ -156,8 +158,8 @@ class AppDrawerAdapter(
                 biometricHelper.startBiometricAuth(appModel, object : BiometricHelper.CallbackApp {
                     override fun onAuthenticationSucceeded(appListItem: AppListItem) {
                         AppLogger.d("AppListDebug", "🔓 Auth succeeded for $appName - unlocking")
-                        holder.appLock.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.padlock_off, 0, 0)
-                        holder.appLock.text = getLocalizedString(R.string.lock)
+                        panels.appLock.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.padlock_off, 0, 0)
+                        panels.appLock.text = getLocalizedString(R.string.lock)
                         currentLockedApps.remove(appName)
                         prefs.lockedApps = currentLockedApps
                         AppLogger.d("AppListDebug", "🔐 Updated lockedApps: $currentLockedApps")
@@ -177,8 +179,8 @@ class AppDrawerAdapter(
                 })
             } else {
                 AppLogger.d("AppListDebug", "🔒 Locking $appName")
-                holder.appLock.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.padlock, 0, 0)
-                holder.appLock.text = getLocalizedString(R.string.unlock)
+                panels.appLock.setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.padlock, 0, 0)
+                panels.appLock.text = getLocalizedString(R.string.unlock)
                 currentLockedApps.add(appName)
             }
 
@@ -187,9 +189,9 @@ class AppDrawerAdapter(
             AppLogger.d("lockedApps", prefs.lockedApps.toString())
         }
 
-        holder.appSaveRename.setOnClickListener {
+        panels.appSaveRename.setOnClickListener {
             renamingKey = null
-            val currentText = holder.appRenameEdit.text.toString().trim()
+            val currentText = panels.appRenameEdit.text.toString().trim()
 
             when {
                 currentText.isEmpty() -> { // Reset state
@@ -207,7 +209,7 @@ class AppDrawerAdapter(
             AppLogger.d("AppListDebug", "🔁 notifyItemChanged at ${holder.absoluteAdapterPosition}")
         }
 
-        holder.appSaveCancel.setOnClickListener {
+        panels.appSaveCancel.setOnClickListener {
             renamingKey = null
             AppLogger.d("AppListDebug", "✏️ Cancel rename for ${appModel.activityPackage}")
 
@@ -215,16 +217,14 @@ class AppDrawerAdapter(
             AppLogger.d("AppListDebug", "🔁 notifyItemChanged at ${holder.absoluteAdapterPosition}")
         }
 
-        holder.appSaveTag.setOnClickListener {
-            val name = holder.appTagEdit.text.toString().trim()
+        panels.appSaveTag.setOnClickListener {
+            val name = panels.appTagEdit.text.toString().trim()
             AppLogger.d("AppListDebug", "✏️ Tagging ${appModel.activityPackage} to $name")
             appModel.customTag = name
             notifyItemChanged(holder.absoluteAdapterPosition)
             AppLogger.d("AppListDebug", "🔁 notifyItemChanged at ${holder.absoluteAdapterPosition}")
             appTagListener(appModel.settingsKey, appModel.customTag, appModel.user)
         }
-
-        autoLaunch(position)
     }
 
     override fun getItemCount(): Int = appFilteredList.size
@@ -311,25 +311,11 @@ class AppDrawerAdapter(
     inner class ViewHolder(
         itemView: AdapterAppDrawerBinding
     ) : RecyclerView.ViewHolder(itemView.root) {
-        val appHide: TextView = itemView.appHide
-        val appLock: TextView = itemView.appLock
-        val appRenameEdit: EditText = itemView.appRenameEdit
-        val appSaveRename: ImageView = itemView.appSaveRename
-        val appSaveCancel: ImageView = itemView.appSaveCancel
-        val appTagEdit: EditText = itemView.appTagEdit
-        val appSaveTag: TextView = itemView.appSaveTag
-
-        private val appHideLayout: LinearLayout = itemView.appHideLayout
-        private val appRenameLayout: LinearLayout = itemView.appRenameLayout
-        private val appTagLayout: LinearLayout = itemView.appTagLayout
-        private val appRename: TextView = itemView.appRename
-        private val appTag: TextView = itemView.appTag
-        private val appPin: TextView = itemView.appPin
         private val appTitle: TextView = itemView.appTitle
         private val appTitleFrame: FrameLayout = itemView.appTitleFrame
-        private val appClose: TextView = itemView.appClose
-        private val appInfo: TextView = itemView.appInfo
-        private val appDelete: TextView = itemView.appDelete
+
+        // The menu, rename and tag panels make up most of a row, and most rows never show them
+        private var panels: AdapterAppDrawerPanelsBinding? = null
 
         // Settings key of the entry this row's rename EditText currently holds text for. Recycled rows can
         // still contain another entry's text, so typed text is only kept for the same entry.
@@ -348,126 +334,20 @@ class AppDrawerAdapter(
             prefs: Prefs
         ) = with(itemView) {
 
-            val contextMenuFlags = prefs.getMenuFlags("CONTEXT_MENU_FLAGS", "0011111")
-
-            // ----------------------------
-            // 1️⃣ Hide optional layouts (state-driven)
-            appHideLayout.isVisible = absoluteAdapterPosition == openedContextMenuPosition
-            appTagLayout.isVisible = false
-
             val packageName = appListItem.activityPackage
             val settingsKey = appListItem.settingsKey
 
-            // Keep the rename panel open (and its typed text) across rebinds while it is being edited
-            val isRenaming = renamingKey != null && renamingKey == settingsKey
-            appRenameLayout.isVisible = isRenaming
-            if (isRenaming) appHideLayout.isVisible = false
-
-            // The list rebinds when the keyboard resizes it, which drops focus from the rename field.
-            // Bring the keyboard back once so the user doesn't have to tap the field again.
-            if (isRenaming && renameAutoFocusKey != settingsKey) {
-                renameAutoFocusKey = settingsKey
-                if (!appRenameEdit.hasFocus()) appRenameEdit.post { appRenameEdit.showKeyboard() }
-            }
-
             // ----------------------------
-            // 2️⃣ Precompute lock/pin/hide state
-            val isLocked = prefs.lockedApps.contains(settingsKey)
-            val isPinned = prefs.pinnedApps.contains(settingsKey)
-            val isHidden = (flag == AppDrawerFlag.HiddenApps)
-
-            // ----------------------------
-            // 3️⃣ Setup lock/pin/hide buttons
-            appLock.apply {
-                isVisible = contextMenuFlags[1]
-                setCompoundDrawablesWithIntrinsicBounds(
-                    0,
-                    if (isLocked) R.drawable.padlock else R.drawable.padlock_off,
-                    0,
-                    0
-                )
-                text = if (isLocked) getLocalizedString(R.string.unlock) else getLocalizedString(R.string.lock)
-            }
-
-            appPin.apply {
-                isVisible = contextMenuFlags[0]
-                setCompoundDrawablesWithIntrinsicBounds(
-                    0,
-                    if (isPinned) R.drawable.pin_off else R.drawable.pin,
-                    0,
-                    0
-                )
-                text = if (isPinned) getLocalizedString(R.string.unpin) else getLocalizedString(R.string.pin)
-            }
-
-            appHide.apply {
-                isVisible = contextMenuFlags[2]
-                setCompoundDrawablesWithIntrinsicBounds(
-                    0,
-                    if (isHidden) R.drawable.visibility else R.drawable.visibility_off,
-                    0,
-                    0
-                )
-                text = if (isHidden) getLocalizedString(R.string.show) else getLocalizedString(R.string.hide)
-            }
-
-            // ----------------------------
-            // 4️⃣ Setup rename/tag layouts
-            appRename.apply {
-                isVisible = contextMenuFlags[3]
-                setOnClickListener {
-                    this@AppDrawerAdapter.renamingKey = settingsKey
-                    this@AppDrawerAdapter.renameAutoFocusKey = null
-                    appRenameEdit.hint = appListItem.activityLabel
-                    appRenameLayout.isVisible = true
+            // 1️⃣ Optional panels (state-driven)
+            if (absoluteAdapterPosition == openedContextMenuPosition || renamingKey == settingsKey) {
+                showPanels(flag, appListItem, appInfoListener, appDeleteListener, prefs)
+            } else {
+                panels?.apply {
                     appHideLayout.isVisible = false
-                    appRenameEdit.showKeyboard()
-                    appRenameEdit.imeOptions = EditorInfo.IME_ACTION_DONE
+                    appRenameLayout.isVisible = false
+                    appTagLayout.isVisible = false
                 }
-            }
-
-            appTag.apply {
-                isVisible = contextMenuFlags[4]
-                setOnClickListener {
-                    appTagEdit.hint = appListItem.activityLabel
-                    appTagLayout.isVisible = true
-                    appHideLayout.isVisible = false
-                    appTagEdit.showKeyboard()
-                    appTagEdit.imeOptions = EditorInfo.IME_ACTION_DONE
-                }
-            }
-
-            appRenameEdit.apply {
-                // Keep typed text only if this row is still editing this same entry
-                if (!(isRenaming && renameEditKey == settingsKey)) {
-                    val activityLabel = prefs.getAppAlias(settingsKey).takeIf { it.isNotBlank() }
-                        ?: appListItem.activityLabel
-
-                    text = Editable.Factory.getInstance().newEditable(activityLabel)
-                }
-                renameEditKey = settingsKey
-            }
-
-            appTagEdit.apply {
-                text = Editable.Factory.getInstance().newEditable(appListItem.customTag)
-                addTextChangedListener(object : TextWatcher {
-                    override fun afterTextChanged(s: Editable) {}
-                    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
-                        appSaveTag.text = if (text.toString() == appListItem.customTag) getLocalizedString(R.string.cancel)
-                        else getLocalizedString(R.string.tag)
-                    }
-                })
-            }
-
-            appClose.setOnClickListener {
-                appHideLayout.isVisible = false
-                openedContextMenuPosition = RecyclerView.NO_POSITION
-
-                val sidebarContainer = (context as? Activity)
-                    ?.findViewById<View>(R.id.sidebar_container)
-
-                sidebarContainer?.isVisible = prefs.showAZSidebar
+                renameEditKey = null
             }
 
             // ----------------------------
@@ -522,7 +402,7 @@ class AppDrawerAdapter(
                     val openApp = flag == AppDrawerFlag.LaunchApp || flag == AppDrawerFlag.HiddenApps
                     if (openApp) {
                         try {
-                            appDelete.alpha = if (!appListItem.isShortcut && context.isSystemApp(packageName)) 0.3f else 1f
+                            val deleteAlpha = if (!appListItem.isShortcut && context.isSystemApp(packageName)) 0.3f else 1f
                             val currentPos = absoluteAdapterPosition
 
                             // Close previously opened menu (and any rename panel)
@@ -534,7 +414,10 @@ class AppDrawerAdapter(
                             }
 
                             // Open this one
-                            appHideLayout.isVisible = true
+                            showPanels(flag, appListItem, appInfoListener, appDeleteListener, prefs).apply {
+                                appDelete.alpha = deleteAlpha
+                                appHideLayout.isVisible = true
+                            }
                             sidebarContainer?.isVisible = false
                             openedContextMenuPosition = currentPos
 
@@ -546,22 +429,6 @@ class AppDrawerAdapter(
                 }
             }
 
-            appInfo.setOnClickListener { appInfoListener(appListItem) }
-            appDelete.setOnClickListener { appDeleteListener(appListItem) }
-
-            // ----------------------------
-            // 8️⃣ Lock/Pin toggle actions
-            appLock.setOnClickListener {
-                val updated = prefs.lockedApps.toMutableSet()
-                if (isLocked) updated.remove(settingsKey) else updated.add(settingsKey)
-                prefs.lockedApps = updated
-            }
-            appPin.setOnClickListener {
-                val updated = prefs.pinnedApps.toMutableSet()
-                if (isPinned) updated.remove(settingsKey) else updated.add(settingsKey)
-                prefs.pinnedApps = updated
-            }
-
             itemView.setOnClickListener {
                 if (openedContextMenuPosition != RecyclerView.NO_POSITION &&
                     openedContextMenuPosition != absoluteAdapterPosition
@@ -571,6 +438,156 @@ class AppDrawerAdapter(
             }
         }
 
+
+        /** Adds the panels to this row if needed and sets them up for [appListItem]. */
+        private fun showPanels(
+            flag: AppDrawerFlag,
+            appListItem: AppListItem,
+            appInfoListener: (AppListItem) -> Unit,
+            appDeleteListener: (AppListItem) -> Unit,
+            prefs: Prefs
+        ): AdapterAppDrawerPanelsBinding {
+            val context = itemView.context
+            val panels = panels
+                ?: AdapterAppDrawerPanelsBinding.inflate(LayoutInflater.from(context), itemView as ViewGroup).also { panels = it }
+            panels.apply {
+                val contextMenuFlags = prefs.getMenuFlags("CONTEXT_MENU_FLAGS", "0011111")
+                val settingsKey = appListItem.settingsKey
+
+                appHideLayout.isVisible = absoluteAdapterPosition == openedContextMenuPosition
+                appTagLayout.isVisible = false
+
+                // Keep the rename panel open (and its typed text) across rebinds while it is being edited
+                val isRenaming = renamingKey != null && renamingKey == settingsKey
+                appRenameLayout.isVisible = isRenaming
+                if (isRenaming) appHideLayout.isVisible = false
+
+                // The list rebinds when the keyboard resizes it, which drops focus from the rename field.
+                // Bring the keyboard back once so the user doesn't have to tap the field again.
+                if (isRenaming && renameAutoFocusKey != settingsKey) {
+                    renameAutoFocusKey = settingsKey
+                    if (!appRenameEdit.hasFocus()) appRenameEdit.post { appRenameEdit.showKeyboard() }
+                }
+
+                // ----------------------------
+                // 2️⃣ Precompute lock/pin/hide state
+                val isLocked = prefs.lockedApps.contains(settingsKey)
+                val isPinned = prefs.pinnedApps.contains(settingsKey)
+                val isHidden = (flag == AppDrawerFlag.HiddenApps)
+
+                // ----------------------------
+                // 3️⃣ Setup lock/pin/hide buttons
+                appLock.apply {
+                    isVisible = contextMenuFlags[1]
+                    setCompoundDrawablesWithIntrinsicBounds(
+                        0,
+                        if (isLocked) R.drawable.padlock else R.drawable.padlock_off,
+                        0,
+                        0
+                    )
+                    text = if (isLocked) getLocalizedString(R.string.unlock) else getLocalizedString(R.string.lock)
+                }
+
+                appPin.apply {
+                    isVisible = contextMenuFlags[0]
+                    setCompoundDrawablesWithIntrinsicBounds(
+                        0,
+                        if (isPinned) R.drawable.pin_off else R.drawable.pin,
+                        0,
+                        0
+                    )
+                    text = if (isPinned) getLocalizedString(R.string.unpin) else getLocalizedString(R.string.pin)
+                }
+
+                appHide.apply {
+                    isVisible = contextMenuFlags[2]
+                    setCompoundDrawablesWithIntrinsicBounds(
+                        0,
+                        if (isHidden) R.drawable.visibility else R.drawable.visibility_off,
+                        0,
+                        0
+                    )
+                    text = if (isHidden) getLocalizedString(R.string.show) else getLocalizedString(R.string.hide)
+                }
+
+                // ----------------------------
+                // 4️⃣ Setup rename/tag layouts
+                appRename.apply {
+                    isVisible = contextMenuFlags[3]
+                    setOnClickListener {
+                        this@AppDrawerAdapter.renamingKey = settingsKey
+                        this@AppDrawerAdapter.renameAutoFocusKey = null
+                        appRenameEdit.hint = appListItem.activityLabel
+                        appRenameLayout.isVisible = true
+                        appHideLayout.isVisible = false
+                        appRenameEdit.showKeyboard()
+                        appRenameEdit.imeOptions = EditorInfo.IME_ACTION_DONE
+                    }
+                }
+
+                appTag.apply {
+                    isVisible = contextMenuFlags[4]
+                    setOnClickListener {
+                        appTagEdit.hint = appListItem.activityLabel
+                        appTagLayout.isVisible = true
+                        appHideLayout.isVisible = false
+                        appTagEdit.showKeyboard()
+                        appTagEdit.imeOptions = EditorInfo.IME_ACTION_DONE
+                    }
+                }
+
+                appRenameEdit.apply {
+                    // Keep typed text only if this row is still editing this same entry
+                    if (!(isRenaming && renameEditKey == settingsKey)) {
+                        val activityLabel = prefs.getAppAlias(settingsKey).takeIf { it.isNotBlank() }
+                            ?: appListItem.activityLabel
+
+                        text = Editable.Factory.getInstance().newEditable(activityLabel)
+                    }
+                    renameEditKey = settingsKey
+                }
+
+                appTagEdit.apply {
+                    text = Editable.Factory.getInstance().newEditable(appListItem.customTag)
+                    addTextChangedListener(object : TextWatcher {
+                        override fun afterTextChanged(s: Editable) {}
+                        override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                            appSaveTag.text = if (text.toString() == appListItem.customTag) getLocalizedString(R.string.cancel)
+                            else getLocalizedString(R.string.tag)
+                        }
+                    })
+                }
+
+                appClose.setOnClickListener {
+                    appHideLayout.isVisible = false
+                    openedContextMenuPosition = RecyclerView.NO_POSITION
+
+                    val sidebarContainer = (context as? Activity)
+                        ?.findViewById<View>(R.id.sidebar_container)
+
+                    sidebarContainer?.isVisible = prefs.showAZSidebar
+                }
+
+                appInfo.setOnClickListener { appInfoListener(appListItem) }
+                appDelete.setOnClickListener { appDeleteListener(appListItem) }
+
+                // ----------------------------
+                // 8️⃣ Lock/Pin toggle actions
+                appLock.setOnClickListener {
+                    val updated = prefs.lockedApps.toMutableSet()
+                    if (isLocked) updated.remove(settingsKey) else updated.add(settingsKey)
+                    prefs.lockedApps = updated
+                }
+                appPin.setOnClickListener {
+                    val updated = prefs.pinnedApps.toMutableSet()
+                    if (isPinned) updated.remove(settingsKey) else updated.add(settingsKey)
+                    prefs.pinnedApps = updated
+                }
+            }
+            setPanelActions(this, panels, appListItem)
+            return panels
+        }
 
         // Helper to set icon on appTitle with correct size and alignment
         private fun setAppTitleIcon(appTitle: TextView, icon: Drawable?, prefs: Prefs) {
